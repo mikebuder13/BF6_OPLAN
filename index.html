@@ -1,0 +1,1298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Operations Planner</title>
+  <style>
+    :root {
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1e2430;
+      --text: #e9edf4;
+      --muted: #9da9bb;
+      --accent: #66b3ff;
+      --enemy: #ff5c5c;
+      --marker: #ffd166;
+      --border: #2a3242;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, Segoe UI, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .app {
+      display: grid;
+      grid-template-columns: 380px 1fr;
+      min-height: 100vh;
+    }
+    .sidebar {
+      background: linear-gradient(180deg, var(--panel), #11141b);
+      border-right: 1px solid var(--border);
+      padding: 18px;
+      overflow-y: auto;
+    }
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.45rem;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.95rem;
+      margin-bottom: 18px;
+      line-height: 1.4;
+    }
+    .group {
+      background: rgba(255,255,255,0.02);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+    .group h2 {
+      font-size: 0.98rem;
+      margin: 0 0 10px;
+    }
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+    select, input[type="text"], input[type="number"], textarea, button {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 10px 12px;
+      font: inherit;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .triple {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+    button {
+      cursor: pointer;
+      transition: 0.15s ease;
+      font-weight: 600;
+    }
+    button:hover { filter: brightness(1.08); }
+    .primary { background: #235d95; }
+    .good { background: #1f7a4f; }
+    .danger { background: #7f2f2f; }
+    .mutedBtn { background: #2b3446; }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      padding: 12px;
+      background: #131822;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .toolbar button {
+      width: auto;
+      min-width: 120px;
+      padding: 10px 14px;
+    }
+    .toolbar .active,
+    .active {
+      outline: 2px solid var(--accent);
+      background: #25354c;
+    }
+    .canvasWrap {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      background: #0b0d12;
+      padding: 18px;
+      user-select: none;
+    }
+    .viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border: 1px dashed rgba(255,255,255,0.04);
+      border-radius: 14px;
+    }
+    .stage {
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: inline-block;
+      box-shadow: 0 14px 50px rgba(0,0,0,0.45);
+      border: 1px solid var(--border);
+      background: #000;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+    .stage img {
+      display: block;
+      max-width: min(1400px, calc(100vw - 460px));
+      height: auto;
+      user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+    .overlay {
+      position: absolute;
+      inset: 0;
+      cursor: crosshair;
+    }
+    .viewport.panning .overlay,
+    .panMode .overlay {
+      cursor: grab;
+    }
+    .viewport.panning .overlay { cursor: grabbing; }
+    .legend {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.84rem;
+      color: var(--muted);
+      margin-top: 10px;
+    }
+    .swatch {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      background: rgba(255,255,255,0.03);
+      border: 1px solid rgba(255,255,255,0.05);
+      border-radius: 999px;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 999px;
+      display: inline-block;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    .mini {
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+    .list {
+      max-height: 240px;
+      overflow-y: auto;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px;
+      background: rgba(255,255,255,0.02);
+    }
+    .item {
+      padding: 8px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      margin-bottom: 8px;
+      font-size: 0.85rem;
+    }
+    .pill {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      margin-bottom: 6px;
+      font-weight: 700;
+      color: #fff;
+    }
+    .pill.neutral { background: rgba(255,209,102,0.18); color: var(--marker); }
+    .pill.enemy { background: rgba(255,92,92,0.18); color: var(--enemy); }
+    .zoomBadge {
+      min-width: 74px;
+      text-align: center;
+      padding: 10px 12px;
+      background: #1c2432;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--text);
+      font-weight: 700;
+    }
+    .spacer { height: 8px; }
+    .footerInfo {
+      padding: 8px 12px 14px;
+      color: var(--muted);
+      font-size: 0.82rem;
+      border-top: 1px solid var(--border);
+      background: #131822;
+    }
+    .sectionTitle {
+      font-size: 0.8rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin: 12px 0 8px;
+    }
+    .hidden { display: none; }
+    @media (max-width: 980px) {
+      .app { grid-template-columns: 1fr; }
+      .stage img { max-width: calc(100vw - 36px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <h1>Operations Planner</h1>
+      <div class="sub">OPORD-style overlay tool with BF6-style squad channels. Pick a map, set objectives, place unit markers, draw squad routes, and export your plan.</div>
+
+      <div class="group">
+        <h2>Map</h2>
+        <label for="mapSelect">Select map</label>
+        <select id="mapSelect"></select>
+        <div class="spacer"></div>
+        <div class="row">
+          <button id="fitBtn" class="mutedBtn">Reset View</button>
+          <button id="clearMapBtn" class="danger">Clear Current Plan</button>
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Tool</h2>
+        <div class="row">
+          <button id="modeMarker" class="active">Marker</button>
+          <button id="modeRoute">Route</button>
+        </div>
+        <div class="spacer"></div>
+        <div class="row">
+          <button id="modeEnemy">Enemy Route</button>
+          <button id="modePan" class="mutedBtn">Pan Map</button>
+        </div>
+        <div class="spacer"></div>
+        <button id="finishRouteBtn" class="mutedBtn">Finish Route</button>
+        <div class="mini">Mouse wheel zooms. Use <strong>Pan Map</strong> or hold <strong>Space</strong> and drag to move while zoomed.</div>
+      </div>
+
+      <div class="group" id="markerConfig">
+        <h2>Marker Configuration</h2>
+        <label for="markerType">Marker type</label>
+        <select id="markerType">
+          <option value="objective">Objective / neutral marker</option>
+          <option value="unit">Squad unit marker</option>
+        </select>
+        <div class="spacer"></div>
+        <div id="objectiveFields">
+          <label for="markerLabel">Objective label</label>
+          <input id="markerLabel" type="text" placeholder="OBJ ALPHA, fallback, rally, breach..." />
+          <div class="spacer"></div>
+          <label for="markerSize">Marker size</label>
+          <input id="markerSize" type="number" min="10" max="40" value="18" />
+        </div>
+        <div id="unitFields" class="hidden">
+          <div class="row">
+            <div>
+              <label for="squadSelect">Squad</label>
+              <select id="squadSelect"></select>
+            </div>
+            <div>
+              <label for="classSelect">Class</label>
+              <select id="classSelect">
+                <option value="assault">Assault</option>
+                <option value="engineer">Engineer</option>
+                <option value="support">Support</option>
+                <option value="recon">Recon</option>
+              </select>
+            </div>
+          </div>
+          <div class="spacer"></div>
+          <label for="unitLabel">Optional unit label</label>
+          <input id="unitLabel" type="text" placeholder="Alpha Assault, Bravo Support, hold left lane..." />
+          <div class="spacer"></div>
+          <label for="unitSize">Icon size</label>
+          <input id="unitSize" type="number" min="16" max="42" value="24" />
+        </div>
+      </div>
+
+      <div class="group" id="routeConfig">
+        <h2>Route Configuration</h2>
+        <div class="row">
+          <div>
+            <label for="routeSquadSelect">Friendly squad</label>
+            <select id="routeSquadSelect"></select>
+          </div>
+          <div>
+            <label for="routeWidth">Line width</label>
+            <input id="routeWidth" type="number" min="2" max="10" value="4" />
+          </div>
+        </div>
+        <div class="spacer"></div>
+        <div class="mini">Use <strong>Route</strong> for Alpha–Hotel squad routes. Use <strong>Enemy Route</strong> for red enemy movement.</div>
+      </div>
+
+      <div class="group">
+        <h2>Legend</h2>
+        <div class="sectionTitle">Squads</div>
+        <div id="squadLegend" class="legend"></div>
+        <div class="sectionTitle">Class icons</div>
+        <div class="legend">
+          <span class="swatch">Assault = chevron / push</span>
+          <span class="swatch">Engineer = bolt / tool</span>
+          <span class="swatch">Support = iron cross</span>
+          <span class="swatch">Recon = square reticle</span>
+        </div>
+        <div class="spacer"></div>
+        <div class="mini">Enemy routes stay red. Neutral objectives use one shared marker color.</div>
+      </div>
+
+      <div class="group">
+        <h2>Operation Notes</h2>
+        <textarea id="notes" placeholder="Situation, intent, control measures, support by fire, contingencies..."></textarea>
+      </div>
+
+      <div class="group">
+        <h2>Current Map Objects</h2>
+        <div id="objectList" class="list"></div>
+      </div>
+
+      <div class="group">
+        <h2>Save / Export</h2>
+        <div class="row">
+          <button id="saveBtn" class="good">Save Plan</button>
+          <button id="loadBtn" class="mutedBtn">Load Plan</button>
+        </div>
+        <div class="spacer"></div>
+        <div class="row">
+          <button id="exportJsonBtn" class="mutedBtn">Export JSON</button>
+          <button id="importJsonBtn" class="mutedBtn">Import JSON</button>
+        </div>
+        <div class="spacer"></div>
+        <button id="exportPngBtn" class="primary">Export PNG Snapshot</button>
+        <div class="spacer"></div>
+        <div class="mini">Left click places points. In route mode, each click adds a point. Double click or use <strong>Finish Route</strong> to end the line. Right click near an object deletes it.</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="toolbar">
+        <button id="undoBtn" class="mutedBtn">Undo Last</button>
+        <button id="clearAllBtn" class="danger">Clear All Maps</button>
+        <button id="toggleLabelsBtn" class="mutedBtn">Toggle Labels</button>
+        <button id="zoomOutBtn" class="mutedBtn">Zoom Out</button>
+        <div id="zoomBadge" class="zoomBadge">100%</div>
+        <button id="zoomInBtn" class="mutedBtn">Zoom In</button>
+      </div>
+      <div class="canvasWrap" id="canvasWrap">
+        <div class="viewport" id="viewport">
+          <div class="stage" id="stage">
+            <img id="mapImage" alt="Map" />
+            <canvas id="overlay" class="overlay"></canvas>
+          </div>
+        </div>
+      </div>
+      <div class="footerInfo" id="statusBar">Ready.</div>
+    </main>
+  </div>
+
+  <script>
+    const MAPS = [
+      { key: 'columbia-heights', name: 'Empire State – Columbia Heights', src: 'BF6-Empire-State-Columbia-Heights.avif' },
+      { key: 'kings-battery', name: 'Iberian Offensive – Kings Battery', src: 'BF6-Iberian-Offensive-KingsBattery.avif' },
+      { key: 'ridge-13', name: 'Liberation Peak – Ridge 13', src: 'BF6-Liberation-Peak-Ridge13.avif' },
+      { key: 'olympia', name: 'Manhattan Bridge – Olympia', src: 'BF6-Manhattan-Bridge-Olympia.avif' },
+      { key: 'rivers-edge', name: 'Mirak Valley – Rivers Edge', src: 'BF6-Mirak-Valley-Rivers-Edge.avif' },
+      { key: 'quicksands', name: 'New Sobek City – Quicksands', src: 'BF6-New-Sobek-City-Quicksands.avif' },
+      { key: 'scorched-earth', name: 'Operation Firestorm – Scorched Earth', src: 'BF6-Operation-Firestorm-Scorched-Earth.avif' },
+      { key: 'contact-shot', name: 'Saints Quarter – Contact Shot', src: 'BF6-Saints-Quarter-Contact-Shot.avif' },
+      { key: 'siege-of-cairo', name: 'Siege of Cairo', src: 'BF6-Siege-of-Cairo.avif' }
+    ];
+
+    const SQUADS = [
+      { key: 'alpha', name: 'Alpha', color: '#4aa3ff' },
+      { key: 'bravo', name: 'Bravo', color: '#2ecc71' },
+      { key: 'charlie', name: 'Charlie', color: '#f4d03f' },
+      { key: 'delta', name: 'Delta', color: '#a66cff' },
+      { key: 'echo', name: 'Echo', color: '#48dbfb' },
+      { key: 'foxtrot', name: 'Foxtrot', color: '#ff9f43' },
+      { key: 'golf', name: 'Golf', color: '#ff6fb5' },
+      { key: 'hotel', name: 'Hotel', color: '#dfe6e9' }
+    ];
+
+    const CLASS_NAMES = {
+      assault: 'Assault',
+      engineer: 'Engineer',
+      support: 'Support',
+      recon: 'Recon'
+    };
+
+    const els = {
+      mapSelect: document.getElementById('mapSelect'),
+      mapImage: document.getElementById('mapImage'),
+      overlay: document.getElementById('overlay'),
+      stage: document.getElementById('stage'),
+      viewport: document.getElementById('viewport'),
+      objectList: document.getElementById('objectList'),
+      statusBar: document.getElementById('statusBar'),
+      notes: document.getElementById('notes'),
+      markerType: document.getElementById('markerType'),
+      markerLabel: document.getElementById('markerLabel'),
+      markerSize: document.getElementById('markerSize'),
+      unitLabel: document.getElementById('unitLabel'),
+      unitSize: document.getElementById('unitSize'),
+      classSelect: document.getElementById('classSelect'),
+      squadSelect: document.getElementById('squadSelect'),
+      routeSquadSelect: document.getElementById('routeSquadSelect'),
+      routeWidth: document.getElementById('routeWidth'),
+      squadLegend: document.getElementById('squadLegend'),
+      objectiveFields: document.getElementById('objectiveFields'),
+      unitFields: document.getElementById('unitFields'),
+      fitBtn: document.getElementById('fitBtn'),
+      clearMapBtn: document.getElementById('clearMapBtn'),
+      clearAllBtn: document.getElementById('clearAllBtn'),
+      saveBtn: document.getElementById('saveBtn'),
+      loadBtn: document.getElementById('loadBtn'),
+      exportJsonBtn: document.getElementById('exportJsonBtn'),
+      importJsonBtn: document.getElementById('importJsonBtn'),
+      exportPngBtn: document.getElementById('exportPngBtn'),
+      toggleLabelsBtn: document.getElementById('toggleLabelsBtn'),
+      undoBtn: document.getElementById('undoBtn'),
+      finishRouteBtn: document.getElementById('finishRouteBtn'),
+      modeMarker: document.getElementById('modeMarker'),
+      modeRoute: document.getElementById('modeRoute'),
+      modeEnemy: document.getElementById('modeEnemy'),
+      modePan: document.getElementById('modePan'),
+      zoomInBtn: document.getElementById('zoomInBtn'),
+      zoomOutBtn: document.getElementById('zoomOutBtn'),
+      zoomBadge: document.getElementById('zoomBadge')
+    };
+
+    const ctx = els.overlay.getContext('2d');
+    let showLabels = true;
+    let mode = 'marker';
+    let currentMapKey = MAPS[0].key;
+    let draftRoute = null;
+    let suppressNextClick = false;
+    const STORAGE_KEY = 'op-planner-data-v3';
+    const view = {
+      scale: 1,
+      minScale: 0.5,
+      maxScale: 4,
+      x: 0,
+      y: 0,
+      isPanning: false,
+      spacePressed: false,
+      startX: 0,
+      startY: 0,
+      originX: 0,
+      originY: 0,
+      moved: false
+    };
+
+    const state = {
+      notesByMap: {},
+      maps: {}
+    };
+
+    function ensureMapState(mapKey) {
+      if (!state.maps[mapKey]) state.maps[mapKey] = [];
+      if (!state.notesByMap[mapKey]) state.notesByMap[mapKey] = '';
+    }
+
+    function squadByKey(key) {
+      return SQUADS.find(s => s.key === key) || SQUADS[0];
+    }
+
+    function setStatus(text) {
+      els.statusBar.textContent = text;
+    }
+
+    function populateMaps() {
+      MAPS.forEach(map => {
+        const opt = document.createElement('option');
+        opt.value = map.key;
+        opt.textContent = map.name;
+        els.mapSelect.appendChild(opt);
+      });
+      els.mapSelect.value = currentMapKey;
+    }
+
+    function populateSquadSelectors() {
+      [els.squadSelect, els.routeSquadSelect].forEach(select => {
+        select.innerHTML = '';
+        SQUADS.forEach(squad => {
+          const opt = document.createElement('option');
+          opt.value = squad.key;
+          opt.textContent = squad.name;
+          select.appendChild(opt);
+        });
+      });
+      els.squadSelect.value = 'alpha';
+      els.routeSquadSelect.value = 'alpha';
+
+      els.squadLegend.innerHTML = '';
+      SQUADS.forEach(squad => {
+        const item = document.createElement('span');
+        item.className = 'swatch';
+        item.innerHTML = `<span class="dot" style="background:${squad.color}"></span>${squad.name}`;
+        els.squadLegend.appendChild(item);
+      });
+      const enemy = document.createElement('span');
+      enemy.className = 'swatch';
+      enemy.innerHTML = `<span class="dot" style="background:#ff5c5c"></span>Enemy`;
+      els.squadLegend.appendChild(enemy);
+      const neutral = document.createElement('span');
+      neutral.className = 'swatch';
+      neutral.innerHTML = `<span class="dot" style="background:#ffd166"></span>Objective`;
+      els.squadLegend.appendChild(neutral);
+    }
+
+    function applyTransform() {
+      els.stage.style.transform = `translate(${view.x}px, ${view.y}px) scale(${view.scale})`;
+      els.zoomBadge.textContent = `${Math.round(view.scale * 100)}%`;
+    }
+
+    function resizeCanvas() {
+      const rect = els.mapImage.getBoundingClientRect();
+      els.overlay.width = rect.width;
+      els.overlay.height = rect.height;
+      els.overlay.style.width = rect.width + 'px';
+      els.overlay.style.height = rect.height + 'px';
+      render();
+    }
+
+    function resetView() {
+      view.scale = 1;
+      view.x = 0;
+      view.y = 0;
+      applyTransform();
+      resizeCanvas();
+    }
+
+    function zoomAt(clientX, clientY, direction) {
+      const oldScale = view.scale;
+      const factor = direction > 0 ? 1.14 : 1 / 1.14;
+      const newScale = Math.max(view.minScale, Math.min(view.maxScale, oldScale * factor));
+      if (newScale === oldScale) return;
+      const rect = els.stage.getBoundingClientRect();
+      const offsetX = clientX - rect.left;
+      const offsetY = clientY - rect.top;
+      const worldX = offsetX / oldScale;
+      const worldY = offsetY / oldScale;
+      view.scale = newScale;
+      view.x = clientX - els.viewport.getBoundingClientRect().left - worldX * newScale;
+      view.y = clientY - els.viewport.getBoundingClientRect().top - worldY * newScale;
+      applyTransform();
+      resizeCanvas();
+      setStatus(`Zoom ${Math.round(newScale * 100)}%.`);
+    }
+
+    function beginPan(evt) {
+      view.isPanning = true;
+      view.moved = false;
+      view.startX = evt.clientX;
+      view.startY = evt.clientY;
+      view.originX = view.x;
+      view.originY = view.y;
+      els.viewport.classList.add('panning');
+    }
+
+    function updatePan(evt) {
+      if (!view.isPanning) return;
+      const dx = evt.clientX - view.startX;
+      const dy = evt.clientY - view.startY;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) view.moved = true;
+      view.x = view.originX + dx;
+      view.y = view.originY + dy;
+      applyTransform();
+    }
+
+    function endPan() {
+      if (!view.isPanning) return;
+      if (view.moved) suppressNextClick = true;
+      view.isPanning = false;
+      els.viewport.classList.remove('panning');
+    }
+
+    function loadMap(mapKey) {
+      ensureMapState(mapKey);
+      currentMapKey = mapKey;
+      const map = MAPS.find(m => m.key === mapKey);
+      els.mapImage.onload = () => {
+        resetView();
+        els.notes.value = state.notesByMap[currentMapKey] || '';
+        setStatus(`Loaded map: ${map.name}`);
+      };
+      els.mapImage.src = map.src;
+      els.mapSelect.value = mapKey;
+      els.notes.value = state.notesByMap[currentMapKey] || '';
+      draftRoute = null;
+      refreshObjectList();
+    }
+
+    function setMode(nextMode) {
+      mode = nextMode;
+      [els.modeMarker, els.modeRoute, els.modeEnemy, els.modePan].forEach(btn => btn.classList.remove('active'));
+      if (nextMode === 'marker') els.modeMarker.classList.add('active');
+      if (nextMode === 'route') els.modeRoute.classList.add('active');
+      if (nextMode === 'enemy') els.modeEnemy.classList.add('active');
+      if (nextMode === 'pan') els.modePan.classList.add('active');
+      if (nextMode === 'marker' || nextMode === 'pan') draftRoute = null;
+      document.body.classList.toggle('panMode', nextMode === 'pan' || view.spacePressed);
+      render();
+      setStatus(`Mode: ${nextMode}`);
+    }
+
+    function updateMarkerFieldVisibility() {
+      const isUnit = els.markerType.value === 'unit';
+      els.objectiveFields.classList.toggle('hidden', isUnit);
+      els.unitFields.classList.toggle('hidden', !isUnit);
+    }
+
+    function getCurrentObjects() {
+      ensureMapState(currentMapKey);
+      return state.maps[currentMapKey];
+    }
+
+    function getPointFromEvent(evt) {
+      const rect = els.overlay.getBoundingClientRect();
+      const x = ((evt.clientX - rect.left) / rect.width) * els.overlay.width;
+      const y = ((evt.clientY - rect.top) / rect.height) * els.overlay.height;
+      return { x, y };
+    }
+
+    function addMarker(point) {
+      if (els.markerType.value === 'objective') {
+        const label = els.markerLabel.value.trim();
+        const size = Math.max(10, Math.min(40, parseInt(els.markerSize.value || '18', 10)));
+        getCurrentObjects().push({
+          id: crypto.randomUUID(),
+          type: 'marker',
+          markerKind: 'objective',
+          x: point.x,
+          y: point.y,
+          label,
+          color: '#ffd166',
+          size
+        });
+        setStatus(`Objective marker placed${label ? `: ${label}` : ''}.`);
+      } else {
+        const squad = els.squadSelect.value;
+        const classKey = els.classSelect.value;
+        const size = Math.max(16, Math.min(42, parseInt(els.unitSize.value || '24', 10)));
+        const squadMeta = squadByKey(squad);
+        const label = els.unitLabel.value.trim();
+        getCurrentObjects().push({
+          id: crypto.randomUUID(),
+          type: 'marker',
+          markerKind: 'unit',
+          x: point.x,
+          y: point.y,
+          squad,
+          classKey,
+          label,
+          color: squadMeta.color,
+          size
+        });
+        setStatus(`${squadMeta.name} ${CLASS_NAMES[classKey]} marker placed.`);
+      }
+      refreshObjectList();
+      render();
+    }
+
+    function addRoutePoint(point) {
+      if (!draftRoute) {
+        if (mode === 'route') {
+          const squad = els.routeSquadSelect.value;
+          const squadMeta = squadByKey(squad);
+          draftRoute = {
+            id: crypto.randomUUID(),
+            type: 'route',
+            side: 'friendly',
+            squad,
+            points: [],
+            color: squadMeta.color,
+            width: Math.max(2, Math.min(10, parseInt(els.routeWidth.value || '4', 10)))
+          };
+        } else {
+          draftRoute = {
+            id: crypto.randomUUID(),
+            type: 'route',
+            side: 'enemy',
+            points: [],
+            color: '#ff5c5c',
+            width: Math.max(2, Math.min(10, parseInt(els.routeWidth.value || '4', 10)))
+          };
+        }
+      }
+      draftRoute.points.push(point);
+      render();
+      setStatus(`${mode === 'enemy' ? 'Enemy' : squadByKey(draftRoute.squad).name} route point added (${draftRoute.points.length}).`);
+    }
+
+    function finishRoute() {
+      if (draftRoute && draftRoute.points.length >= 2) {
+        getCurrentObjects().push(draftRoute);
+        setStatus(`${draftRoute.side === 'enemy' ? 'Enemy' : squadByKey(draftRoute.squad).name} route saved.`);
+        draftRoute = null;
+        refreshObjectList();
+        render();
+      } else if (draftRoute) {
+        draftRoute = null;
+        render();
+        setStatus('Route discarded. Need at least 2 points.');
+      }
+    }
+
+    function distance(a, b) {
+      return Math.hypot(a.x - b.x, a.y - b.y);
+    }
+
+    function distanceToSegment(p, a, b) {
+      const l2 = (b.x - a.x) ** 2 + (b.y - a.y) ** 2;
+      if (l2 === 0) return distance(p, a);
+      let t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / l2;
+      t = Math.max(0, Math.min(1, t));
+      return distance(p, { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+    }
+
+    function removeObjectNear(point) {
+      const objs = getCurrentObjects();
+      for (let i = objs.length - 1; i >= 0; i--) {
+        const obj = objs[i];
+        if (obj.type === 'marker') {
+          if (distance(point, obj) <= Math.max(12, obj.size)) {
+            objs.splice(i, 1);
+            refreshObjectList();
+            render();
+            setStatus('Marker removed.');
+            return true;
+          }
+        }
+        if (obj.type === 'route') {
+          for (let j = 0; j < obj.points.length - 1; j++) {
+            if (distanceToSegment(point, obj.points[j], obj.points[j + 1]) <= 10) {
+              objs.splice(i, 1);
+              refreshObjectList();
+              render();
+              setStatus('Route removed.');
+              return true;
+            }
+          }
+        }
+      }
+      setStatus('No object close enough to remove.');
+      return false;
+    }
+
+    function drawArrowhead(from, to, color, drawCtx = ctx, size = 11) {
+      const angle = Math.atan2(to.y - from.y, to.x - from.x);
+      drawCtx.fillStyle = color;
+      drawCtx.beginPath();
+      drawCtx.moveTo(to.x, to.y);
+      drawCtx.lineTo(to.x - size * Math.cos(angle - Math.PI / 6), to.y - size * Math.sin(angle - Math.PI / 6));
+      drawCtx.lineTo(to.x - size * Math.cos(angle + Math.PI / 6), to.y - size * Math.sin(angle + Math.PI / 6));
+      drawCtx.closePath();
+      drawCtx.fill();
+    }
+
+    function drawClassIcon(drawCtx, classKey, x, y, size, color) {
+      drawCtx.save();
+      drawCtx.strokeStyle = color;
+      drawCtx.fillStyle = color;
+      drawCtx.lineWidth = Math.max(2, size * 0.10);
+      drawCtx.lineJoin = 'round';
+      drawCtx.lineCap = 'round';
+      const s = size;
+
+      if (classKey === 'assault') {
+        drawCtx.beginPath();
+        drawCtx.moveTo(x, y - s * 0.38);
+        drawCtx.lineTo(x - s * 0.34, y + s * 0.08);
+        drawCtx.lineTo(x - s * 0.13, y + s * 0.08);
+        drawCtx.lineTo(x - s * 0.13, y + s * 0.34);
+        drawCtx.lineTo(x + s * 0.13, y + s * 0.34);
+        drawCtx.lineTo(x + s * 0.13, y + s * 0.08);
+        drawCtx.lineTo(x + s * 0.34, y + s * 0.08);
+        drawCtx.closePath();
+        drawCtx.stroke();
+      } else if (classKey === 'engineer') {
+        drawCtx.beginPath();
+        drawCtx.moveTo(x, y - s * 0.36);
+        drawCtx.lineTo(x, y + s * 0.10);
+        drawCtx.stroke();
+
+        drawCtx.beginPath();
+        drawCtx.arc(x, y - s * 0.42, s * 0.10, Math.PI * 0.15, Math.PI * 0.85, true);
+        drawCtx.stroke();
+
+        drawCtx.beginPath();
+        drawCtx.moveTo(x - s * 0.10, y + s * 0.08);
+        drawCtx.lineTo(x + s * 0.10, y + s * 0.08);
+        drawCtx.lineTo(x + s * 0.06, y + s * 0.20);
+        drawCtx.lineTo(x - s * 0.06, y + s * 0.20);
+        drawCtx.closePath();
+        drawCtx.stroke();
+
+        drawCtx.beginPath();
+        drawCtx.moveTo(x - s * 0.08, y + s * 0.20);
+        drawCtx.lineTo(x - s * 0.05, y + s * 0.36);
+        drawCtx.moveTo(x + s * 0.08, y + s * 0.20);
+        drawCtx.lineTo(x + s * 0.05, y + s * 0.36);
+        drawCtx.stroke();
+      } else if (classKey === 'support') {
+        const arm = s * 0.34;
+        const inner = s * 0.12;
+        drawCtx.beginPath();
+        drawCtx.moveTo(x - inner, y - arm);
+        drawCtx.lineTo(x + inner, y - arm);
+        drawCtx.lineTo(x + inner, y - inner);
+        drawCtx.lineTo(x + arm, y - inner);
+        drawCtx.lineTo(x + arm, y + inner);
+        drawCtx.lineTo(x + inner, y + inner);
+        drawCtx.lineTo(x + inner, y + arm);
+        drawCtx.lineTo(x - inner, y + arm);
+        drawCtx.lineTo(x - inner, y + inner);
+        drawCtx.lineTo(x - arm, y + inner);
+        drawCtx.lineTo(x - arm, y - inner);
+        drawCtx.lineTo(x - inner, y - inner);
+        drawCtx.closePath();
+        drawCtx.stroke();
+      } else if (classKey === 'recon') {
+        const outer = s * 0.36;
+        const inner = s * 0.16;
+        drawCtx.beginPath();
+        drawCtx.moveTo(x - outer, y - inner);
+        drawCtx.lineTo(x - outer, y - outer);
+        drawCtx.lineTo(x - inner, y - outer);
+
+        drawCtx.moveTo(x + inner, y - outer);
+        drawCtx.lineTo(x + outer, y - outer);
+        drawCtx.lineTo(x + outer, y - inner);
+
+        drawCtx.moveTo(x + outer, y + inner);
+        drawCtx.lineTo(x + outer, y + outer);
+        drawCtx.lineTo(x + inner, y + outer);
+
+        drawCtx.moveTo(x - inner, y + outer);
+        drawCtx.lineTo(x - outer, y + outer);
+        drawCtx.lineTo(x - outer, y + inner);
+        drawCtx.stroke();
+
+        drawCtx.beginPath();
+        drawCtx.arc(x, y, s * 0.055, 0, Math.PI * 2);
+        drawCtx.fill();
+      }
+      drawCtx.restore();
+    }
+
+    function drawRoute(route, isDraft = false, drawCtx = ctx, scaleX = 1, scaleY = 1) {
+      if (route.points.length === 0) return;
+      drawCtx.save();
+      drawCtx.strokeStyle = route.color;
+      drawCtx.lineWidth = route.width * ((scaleX + scaleY) / 2);
+      drawCtx.globalAlpha = isDraft ? 0.82 : 1;
+      drawCtx.setLineDash(isDraft ? [10, 6] : []);
+      drawCtx.beginPath();
+      drawCtx.moveTo(route.points[0].x * scaleX, route.points[0].y * scaleY);
+      for (let i = 1; i < route.points.length; i++) {
+        drawCtx.lineTo(route.points[i].x * scaleX, route.points[i].y * scaleY);
+      }
+      drawCtx.stroke();
+      route.points.forEach(p => {
+        drawCtx.fillStyle = route.color;
+        drawCtx.beginPath();
+        drawCtx.arc(p.x * scaleX, p.y * scaleY, 4.5 * ((scaleX + scaleY) / 2), 0, Math.PI * 2);
+        drawCtx.fill();
+      });
+      if (route.points.length >= 2) {
+        drawArrowhead(
+          { x: route.points[route.points.length - 2].x * scaleX, y: route.points[route.points.length - 2].y * scaleY },
+          { x: route.points[route.points.length - 1].x * scaleX, y: route.points[route.points.length - 1].y * scaleY },
+          route.color,
+          drawCtx,
+          11 * ((scaleX + scaleY) / 2)
+        );
+      }
+      if (showLabels) {
+        const first = route.points[0];
+        const label = route.side === 'enemy' ? 'Enemy' : squadByKey(route.squad).name;
+        drawCtx.font = `bold ${14 * ((scaleX + scaleY) / 2)}px Arial`;
+        drawCtx.fillStyle = 'rgba(0,0,0,0.65)';
+        const tw = drawCtx.measureText(label).width + 12 * ((scaleX + scaleY) / 2);
+        drawCtx.fillRect(first.x * scaleX + 8 * scaleX, first.y * scaleY - 24 * scaleY, tw, 20 * scaleY);
+        drawCtx.fillStyle = '#fff';
+        drawCtx.fillText(label, first.x * scaleX + 14 * scaleX, first.y * scaleY - 9 * scaleY);
+      }
+      drawCtx.restore();
+    }
+
+    function drawMarker(marker, drawCtx = ctx, scaleX = 1, scaleY = 1) {
+      const x = marker.x * scaleX;
+      const y = marker.y * scaleY;
+      const size = marker.size * ((scaleX + scaleY) / 2);
+      drawCtx.save();
+      if (marker.markerKind === 'objective') {
+        drawCtx.fillStyle = marker.color || '#ffd166';
+        drawCtx.strokeStyle = '#111';
+        drawCtx.lineWidth = 2 * ((scaleX + scaleY) / 2);
+        drawCtx.beginPath();
+        drawCtx.arc(x, y, size / 2, 0, Math.PI * 2);
+        drawCtx.fill();
+        drawCtx.stroke();
+      } else {
+        drawCtx.fillStyle = '#0f1115';
+        drawCtx.strokeStyle = marker.color;
+        drawCtx.lineWidth = 3 * ((scaleX + scaleY) / 2);
+        drawCtx.beginPath();
+        drawCtx.arc(x, y, size / 2, 0, Math.PI * 2);
+        drawCtx.fill();
+        drawCtx.stroke();
+        drawClassIcon(drawCtx, marker.classKey, x, y, size * 0.82, marker.color);
+      }
+
+      if (showLabels) {
+        let text = marker.label || '';
+        if (marker.markerKind === 'unit' && !text) {
+          text = `${squadByKey(marker.squad).name} ${CLASS_NAMES[marker.classKey]}`;
+        }
+        if (text) {
+          drawCtx.font = `bold ${14 * ((scaleX + scaleY) / 2)}px Inter, Arial, sans-serif`;
+          const metrics = drawCtx.measureText(text);
+          const pad = 6 * ((scaleX + scaleY) / 2);
+          const w = metrics.width + pad * 2;
+          const h = 22 * ((scaleX + scaleY) / 2);
+          const tx = x + size / 2 + 8 * scaleX;
+          const ty = y - h - 6 * scaleY;
+          drawCtx.fillStyle = 'rgba(0,0,0,0.7)';
+          drawCtx.fillRect(tx, ty, w, h);
+          drawCtx.fillStyle = '#fff';
+          drawCtx.fillText(text, tx + pad, ty + h * 0.7);
+        }
+      }
+      drawCtx.restore();
+    }
+
+    function render() {
+      ctx.clearRect(0, 0, els.overlay.width, els.overlay.height);
+      getCurrentObjects().forEach(obj => {
+        if (obj.type === 'marker') drawMarker(obj);
+        if (obj.type === 'route') drawRoute(obj);
+      });
+      if (draftRoute) drawRoute(draftRoute, true);
+    }
+
+    function refreshObjectList() {
+      const objs = getCurrentObjects();
+      els.objectList.innerHTML = '';
+      if (!objs.length) {
+        els.objectList.innerHTML = '<div class="mini">No objects on this map yet.</div>';
+        return;
+      }
+      objs.forEach((obj, idx) => {
+        const div = document.createElement('div');
+        div.className = 'item';
+        let badge = 'neutral';
+        let badgeText = 'MARKER';
+        let label = `Object ${idx + 1}`;
+        let details = '';
+        let badgeColor = '';
+        if (obj.type === 'marker') {
+          if (obj.markerKind === 'objective') {
+            badge = 'neutral';
+            badgeText = 'OBJECTIVE';
+            label = obj.label || `Objective ${idx + 1}`;
+            details = `(${Math.round(obj.x)}, ${Math.round(obj.y)})`;
+          } else {
+            badgeText = `${squadByKey(obj.squad).name.toUpperCase()}`;
+            badgeColor = squadByKey(obj.squad).color;
+            label = obj.label || `${squadByKey(obj.squad).name} ${CLASS_NAMES[obj.classKey]}`;
+            details = CLASS_NAMES[obj.classKey];
+          }
+        } else {
+          if (obj.side === 'enemy') {
+            badge = 'enemy';
+            badgeText = 'ENEMY';
+            label = `Enemy Route ${idx + 1}`;
+          } else {
+            badgeText = squadByKey(obj.squad).name.toUpperCase();
+            badgeColor = squadByKey(obj.squad).color;
+            label = `${squadByKey(obj.squad).name} Route`;
+          }
+          details = `${obj.points.length} points`;
+        }
+        div.innerHTML = `<span class="pill ${badge}" style="${badgeColor ? `background:${badgeColor}33;color:${badgeColor}` : ''}">${badgeText}</span><div><strong>${label}</strong></div><div class="mini">${details}</div>`;
+        els.objectList.appendChild(div);
+      });
+    }
+
+    function saveToLocal() {
+      state.notesByMap[currentMapKey] = els.notes.value;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      setStatus('Plan saved to this browser on this computer.');
+    }
+
+    function loadFromLocal() {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        setStatus('No saved plan found in local storage.');
+        return;
+      }
+      try {
+        const data = JSON.parse(raw);
+        if (data && data.maps) {
+          state.maps = data.maps;
+          state.notesByMap = data.notesByMap || {};
+          ensureMapState(currentMapKey);
+          els.notes.value = state.notesByMap[currentMapKey] || '';
+          refreshObjectList();
+          render();
+          setStatus('Plan loaded from local storage.');
+        }
+      } catch (err) {
+        console.error(err);
+        setStatus('Saved plan could not be loaded.');
+      }
+    }
+
+    function downloadFile(filename, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 500);
+    }
+
+    function exportJson() {
+      state.notesByMap[currentMapKey] = els.notes.value;
+      downloadFile('operations-plan.json', JSON.stringify(state, null, 2), 'application/json');
+      setStatus('JSON exported.');
+    }
+
+    function importJson() {
+      const input = document.createElement('input');
+      input.type = 'file';
+      input.accept = '.json,application/json';
+      input.onchange = async () => {
+        const file = input.files[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const data = JSON.parse(text);
+          if (!data.maps) throw new Error('Invalid file');
+          state.maps = data.maps;
+          state.notesByMap = data.notesByMap || {};
+          ensureMapState(currentMapKey);
+          els.notes.value = state.notesByMap[currentMapKey] || '';
+          refreshObjectList();
+          render();
+          setStatus('JSON imported.');
+        } catch (err) {
+          console.error(err);
+          setStatus('That JSON file was not valid for this app.');
+        }
+      };
+      input.click();
+    }
+
+    function exportPng() {
+      if (!els.mapImage.complete || !els.mapImage.naturalWidth) {
+        setStatus('Map image is not ready yet. Wait a second and try again.');
+        return;
+      }
+
+      const off = document.createElement('canvas');
+      off.width = els.mapImage.naturalWidth;
+      off.height = els.mapImage.naturalHeight;
+      const offCtx = off.getContext('2d');
+      offCtx.drawImage(els.mapImage, 0, 0, off.width, off.height);
+      const scaleX = off.width / els.overlay.width;
+      const scaleY = off.height / els.overlay.height;
+      getCurrentObjects().forEach(obj => {
+        if (obj.type === 'marker') drawMarker(obj, offCtx, scaleX, scaleY);
+        if (obj.type === 'route') drawRoute(obj, false, offCtx, scaleX, scaleY);
+      });
+
+      const filename = `${currentMapKey}-op-plan.png`;
+      const triggerDownload = (url) => {
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.target = '_blank';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      };
+
+      const handleUrl = (url) => {
+        try {
+          triggerDownload(url);
+          setStatus('PNG snapshot exported. Check your Downloads folder or browser download prompt.');
+        } catch (err) {
+          console.error(err);
+          window.open(url, '_blank');
+          setStatus('Opened PNG in a new tab because direct download was blocked. Right-click and save it.');
+        }
+      };
+
+      if (off.toBlob) {
+        off.toBlob(blob => {
+          if (!blob) {
+            const dataUrl = off.toDataURL('image/png');
+            handleUrl(dataUrl);
+            return;
+          }
+          const url = URL.createObjectURL(blob);
+          handleUrl(url);
+          setTimeout(() => URL.revokeObjectURL(url), 3000);
+        }, 'image/png');
+      } else {
+        const dataUrl = off.toDataURL('image/png');
+        handleUrl(dataUrl);
+      }
+    }
+
+    els.overlay.addEventListener('click', evt => {
+      if (suppressNextClick) {
+        suppressNextClick = false;
+        return;
+      }
+      if (mode === 'pan' || view.spacePressed || view.isPanning) return;
+      const point = getPointFromEvent(evt);
+      if (mode === 'marker') addMarker(point);
+      else addRoutePoint(point);
+    });
+
+    els.overlay.addEventListener('dblclick', evt => {
+      evt.preventDefault();
+      if (mode !== 'marker' && mode !== 'pan') finishRoute();
+    });
+
+    els.overlay.addEventListener('contextmenu', evt => {
+      evt.preventDefault();
+      if (mode === 'pan' || view.spacePressed) return;
+      const point = getPointFromEvent(evt);
+      removeObjectNear(point);
+    });
+
+    els.overlay.addEventListener('pointerdown', evt => {
+      if (mode === 'pan' || view.spacePressed) beginPan(evt);
+    });
+
+    window.addEventListener('pointermove', updatePan);
+    window.addEventListener('pointerup', endPan);
+    window.addEventListener('pointercancel', endPan);
+
+    els.viewport.addEventListener('wheel', evt => {
+      evt.preventDefault();
+      zoomAt(evt.clientX, evt.clientY, evt.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+
+    els.notes.addEventListener('input', () => {
+      state.notesByMap[currentMapKey] = els.notes.value;
+    });
+
+    els.markerType.addEventListener('change', updateMarkerFieldVisibility);
+    els.mapSelect.addEventListener('change', e => loadMap(e.target.value));
+    els.fitBtn.addEventListener('click', () => {
+      resetView();
+      setStatus('View reset.');
+    });
+    els.clearMapBtn.addEventListener('click', () => {
+      state.maps[currentMapKey] = [];
+      draftRoute = null;
+      refreshObjectList();
+      render();
+      setStatus('Current map cleared.');
+    });
+    els.clearAllBtn.addEventListener('click', () => {
+      Object.keys(state.maps).forEach(k => state.maps[k] = []);
+      Object.keys(state.notesByMap).forEach(k => state.notesByMap[k] = '');
+      draftRoute = null;
+      els.notes.value = '';
+      refreshObjectList();
+      render();
+      setStatus('All maps cleared.');
+    });
+    els.undoBtn.addEventListener('click', () => {
+      if (draftRoute && draftRoute.points.length) {
+        draftRoute.points.pop();
+        if (!draftRoute.points.length) draftRoute = null;
+        render();
+        setStatus('Removed last draft point.');
+        return;
+      }
+      const objs = getCurrentObjects();
+      if (objs.length) {
+        objs.pop();
+        refreshObjectList();
+        render();
+        setStatus('Removed last object.');
+      } else {
+        setStatus('Nothing to undo.');
+      }
+    });
+    els.toggleLabelsBtn.addEventListener('click', () => {
+      showLabels = !showLabels;
+      render();
+      setStatus(`Labels ${showLabels ? 'shown' : 'hidden'}.`);
+    });
+    els.zoomInBtn.addEventListener('click', () => {
+      const rect = els.viewport.getBoundingClientRect();
+      zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, 1);
+    });
+    els.zoomOutBtn.addEventListener('click', () => {
+      const rect = els.viewport.getBoundingClientRect();
+      zoomAt(rect.left + rect.width / 2, rect.top + rect.height / 2, -1);
+    });
+    els.saveBtn.addEventListener('click', saveToLocal);
+    els.loadBtn.addEventListener('click', loadFromLocal);
+    els.exportJsonBtn.addEventListener('click', exportJson);
+    els.importJsonBtn.addEventListener('click', importJson);
+    els.exportPngBtn.addEventListener('click', exportPng);
+    els.finishRouteBtn.addEventListener('click', finishRoute);
+    els.modeMarker.addEventListener('click', () => setMode('marker'));
+    els.modeRoute.addEventListener('click', () => setMode('route'));
+    els.modeEnemy.addEventListener('click', () => setMode('enemy'));
+    els.modePan.addEventListener('click', () => setMode('pan'));
+
+    window.addEventListener('keydown', evt => {
+      if (evt.code === 'Space' && !evt.repeat) {
+        const tag = document.activeElement?.tagName;
+        if (!['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) {
+          evt.preventDefault();
+          view.spacePressed = true;
+          document.body.classList.add('panMode');
+        }
+      }
+    });
+
+    window.addEventListener('keyup', evt => {
+      if (evt.code === 'Space') {
+        view.spacePressed = false;
+        if (mode !== 'pan') document.body.classList.remove('panMode');
+        endPan();
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      resizeCanvas();
+      applyTransform();
+    });
+
+    populateMaps();
+    populateSquadSelectors();
+    MAPS.forEach(m => ensureMapState(m.key));
+    updateMarkerFieldVisibility();
+    loadFromLocal();
+    loadMap(currentMapKey);
+  </script>
+</body>
+</html>
